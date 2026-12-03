@@ -26,7 +26,7 @@ services:
       context: .
       dockerfile: mlflow-server/Dockerfile
     environment:
-      MLFLOW_BACKEND_STORE_URI: postgresql://${POSTGRES_USER:-hotel}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/mlflow
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://${POSTGRES_USER:-hotel}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/mlflow
     volumes:
       - mlflow_data:/mlflow   # model artifacts
     ports:
