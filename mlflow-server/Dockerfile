@@ -1,7 +1,7 @@
 # MLflow tracking server + model registry.
 # Backend store: SQLite in the mlflow_data volume by default. Once the Postgres service
 # (postgres/init.sql creates an `mlflow` database) is in docker-compose, set
-# MLFLOW_BACKEND_STORE_URI=postgresql://<user>:<password>@postgres:5432/mlflow
+# MLFLOW_BACKEND_STORE_URI=postgresql+psycopg2://<user>:<password>@postgres:5432/mlflow
 FROM python:3.11-slim
 RUN pip install --no-cache-dir "mlflow>=3.1,<4" psycopg2-binary
 ENV MLFLOW_BACKEND_STORE_URI=sqlite:////mlflow/mlflow.db

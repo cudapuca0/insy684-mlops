@@ -73,6 +73,20 @@ app.py, DockerFile            app entry point, image  (placeholders, empty)
 .workflows/                   CI/CD                   (placeholder)
 ```
 
+## Database and drift monitoring
+
+`docker compose up` also starts **PostgreSQL** and the **Evidently drift monitor**:
+
+- `postgres` creates two databases from `postgres/init.sql`: `mlflow` (MLflow's backend store) and
+  `monitoring` (the `predictions`, `drift_metrics` and `feature_drift` tables). The API logs every
+  `/predict` call to `predictions` through `DATABASE_URL`.
+- `drift-monitor` runs every 30 seconds: it compares the latest 200 predictions with the held-out
+  reference bookings, writes the result to `drift_metrics` / `feature_drift` for Grafana, and saves
+  Evidently's HTML report to `./reports/`. Run one check by hand with `docker compose run --rm drift-monitor --once`.
+- Credentials: `cp .env.example .env` and change the password (`.env` is git-ignored). Without a `.env`,
+  local-only defaults are used. `init.sql` only runs on an empty volume, so after changing it run
+  `docker compose down -v`.
+
 ## Experiment tracking and model registry (MLflow)
 
 `docker compose up` starts an MLflow server (UI: http://localhost:5050) and a one-off
@@ -101,8 +115,8 @@ Each training run creates a parent run `training-pipeline` with nested runs:
 
 The new version takes `@production` only if its test ROC AUC is at least that of the current
 production model (`--force-promote` overrides this). Code: `training/train_mlflow.py`;
-server image: `mlflow-server/Dockerfile` (SQLite by default; set `MLFLOW_BACKEND_STORE_URI` to the
-Postgres `mlflow` database once Postgres is in the compose file).
+server image: `mlflow-server/Dockerfile`. In docker-compose MLflow stores runs and the registry in the
+Postgres `mlflow` database (`MLFLOW_BACKEND_STORE_URI`); model files live in the `mlflow_data` volume.
 
 ## Dashboard (`frontend/`)
 
