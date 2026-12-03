@@ -4,3 +4,4 @@ numpy<2.2
 scikit-learn
 sqlalchemy
 psycopg[binary]
+prefect>=3.0,<4

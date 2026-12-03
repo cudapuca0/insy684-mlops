@@ -162,3 +162,8 @@ def test_run_once_skips_when_too_few_predictions(engine, reference, tmp_path):
     assert monitor.run_once(engine, reference, 200, 30, monitor.DEFAULT_DRIFT_SHARE, tmp_path) is None
     with engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM drift_metrics")).scalar_one() == 0
+
+
+def test_trigger_retrain_is_noop_without_prefect_api(monkeypatch):
+    monkeypatch.delenv("PREFECT_API_URL", raising=False)
+    assert monitor.trigger_retrain("tests/data/hotel_bookings_sample.csv") is False

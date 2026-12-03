@@ -40,16 +40,50 @@ services:
       postgres:
         condition: service_healthy
 
-  # One-off job: registers model/cancellation_model.joblib as hotel-cancellation@production
-  # if the registry is empty, then exits. Full tracked training instead:
-  #   docker compose run --rm -v "$PWD/frontend/data/raw:/data" model-registrar --data /data/hotel_bookings.csv
+  # Prefect server (UI on http://localhost:4200). Flow runs and the retrain deployment show up here.
+  prefect-server:
+    image: prefecthq/prefect:3.1.15-python3.11
+    command: ["prefect", "server", "start", "--host", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:4200:4200"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Serves deployment training-pipeline/retrain. Drift-monitor (and manual runs) trigger it.
+  # Full-data retrain: mount the CSV and set TRAINING_DATA_PATH, e.g.
+  #   docker compose run --rm -v "$PWD/frontend/data/raw:/data" \
+  #     -e TRAINING_DATA_PATH=/data/hotel_bookings.csv model-registrar --data /data/hotel_bookings.csv
+  prefect-worker:
+    build:
+      context: .
+      dockerfile: training/Dockerfile
+    command: ["--serve"]
+    environment:
+      PREFECT_API_URL: http://prefect-server:4200/api
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      TRAINING_DATA_PATH: /app/tests/data/hotel_bookings_sample.csv
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # One-off Prefect flow run: registers model/cancellation_model.joblib as
+  # hotel-cancellation@production if the registry is empty, then exits.
   model-registrar:
     build:
       context: .
       dockerfile: training/Dockerfile
     environment:
+      PREFECT_API_URL: http://prefect-server:4200/api
       MLFLOW_TRACKING_URI: http://mlflow:5000
     depends_on:
+      prefect-server:
+        condition: service_healthy
       mlflow:
         condition: service_healthy
 
@@ -65,6 +99,8 @@ services:
     depends_on:
       model-registrar:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
 
   # Collects the API's /metrics (request count, latency, errors, predictions) every 5 seconds.
   # Grafana reads it at http://prometheus:9090. UI on http://localhost:9090.
@@ -96,11 +132,15 @@ services:
     command: ["--interval", "30"]
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-hotel}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/monitoring
+      PREFECT_API_URL: http://prefect-server:4200/api
+      TRAINING_DATA_PATH: /app/tests/data/hotel_bookings_sample.csv
     volumes:
       - ./reports:/app/reports
     depends_on:
       postgres:
         condition: service_healthy
+      prefect-worker:
+        condition: service_started
     restart: unless-stopped
 
   # Grafana: dashboard "Hotel Cancellation Model Monitoring" + alert rules, provisioned from

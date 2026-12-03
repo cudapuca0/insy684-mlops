@@ -87,3 +87,4 @@ flowchart LR
    ("Likely to cancel" above the 0.45 threshold).
 4. The API logs the request to Postgres and updates its Prometheus metrics.
 5. The monitor periodically runs Evidently on the latest predictions; Grafana shows the results and alerts on drift.
+   When dataset drift is flagged, the monitor triggers Prefect deployment `training-pipeline/retrain`.

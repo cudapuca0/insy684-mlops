@@ -23,6 +23,9 @@ Settings (environment variables):
     MIN_WINDOW      skip the check if fewer predictions exist   (default 30)
     DRIFT_SHARE     share of drifted columns that counts as dataset drift   (default 0.2)
     REPORT_DIR      where the HTML report goes   (default reports)
+    PREFECT_API_URL Prefect API (e.g. http://prefect-server:4200/api); when set and drift is
+                    detected, triggers deployment training-pipeline/retrain
+    TRAINING_DATA_PATH  CSV passed to that retrain run (default tests/data/hotel_bookings_sample.csv)
 
 Why the reference is the test period and not the training period: this dataset runs 2015 to 2017,
 so ordinary 2017 bookings already differ from 2015-2016 ones (new agents, countries, prices).
@@ -199,16 +202,45 @@ def run_evidently(reference: pd.DataFrame, current: pd.DataFrame, drift_share: f
     return summary, per_feature
 
 
+def trigger_retrain(data_path: str) -> bool:
+    """Ask Prefect to run training-pipeline/retrain. Returns True if the run was created.
+
+    No-op when PREFECT_API_URL is unset (local checks without the orchestrator).
+    """
+    if not os.environ.get("PREFECT_API_URL"):
+        log.warning("PREFECT_API_URL not set: not triggering retrain.")
+        return False
+    try:
+        from prefect.deployments.flow_runs import run_deployment
+
+        run_deployment(
+            name="training-pipeline/retrain",
+            parameters={"data_path": data_path, "force_promote": False},
+            timeout=0,
+        )
+        log.info("Triggered Prefect deployment training-pipeline/retrain (data_path=%s).", data_path)
+        return True
+    except Exception as exc:  # monitor must keep running even if Prefect is down
+        log.error("Could not trigger retrain: %s", exc)
+        return False
+
+
 def build_check(reference: pd.DataFrame, window: pd.DataFrame, drift_share: float, report_path=None):
     """Everything one monitoring check records: (row for drift_metrics, rows for feature_drift)."""
     summary, per_feature = run_evidently(reference, window, drift_share, report_path)
+    retrain_triggered = False
+    if summary["dataset_drift"]:
+        data_path = os.environ.get(
+            "TRAINING_DATA_PATH", "tests/data/hotel_bookings_sample.csv"
+        )
+        retrain_triggered = trigger_retrain(data_path)
     row = {
         "window_size": int(len(window)),
         **summary,
         "mean_probability": float(window["probability"].mean()),
         "predicted_cancel_rate": float(window["prediction"].astype(int).mean()),
         **quality_metrics(window),
-        "retrain_triggered": False,  # hook for the training flow: set True when it is started on drift
+        "retrain_triggered": retrain_triggered,
     }
     return row, per_feature
 

@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dependencies
-        run: pip install -r frontend/pipeline/requirements.txt -r api/requirements.txt pytest httpx
+        run: pip install -r frontend/pipeline/requirements.txt -r api/requirements.txt -r training/requirements.txt pytest httpx
       - name: Unit tests
         env:
           PYTHONPATH: frontend/pipeline
