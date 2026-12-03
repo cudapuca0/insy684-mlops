@@ -66,11 +66,34 @@ frontend/                     results dashboard (see below)
   data/processed/             dashboard data (aggregates only)
   web/                        Next.js site
 api/                          prediction API (loads the model from the MLflow registry)
-training/                     MLflow-tracked training + registration (train_mlflow.py)
+training/                     Prefect flow + MLflow training (flow.py, train_mlflow.py)
 mlflow-server/                MLflow tracking server image
-notebook/                     analysis notebook       (placeholder)
-app.py, DockerFile            app entry point, image  (placeholders, empty)
-.workflows/                   CI/CD                   (placeholder)
+drift_monitor/                Evidently monitor (can trigger Prefect retrain)
+simulator/                    traffic simulator (--drift)
+monitoring/                   Prometheus + Grafana config as code
+postgres/                     init.sql for mlflow + monitoring databases
+```
+
+## Orchestration (Prefect)
+
+Training runs as a **Prefect flow** (`training/flow.py`), not a notebook.
+
+`docker compose up` starts:
+
+- **prefect-server** — UI at http://localhost:4200
+- **prefect-worker** — serves deployment `training-pipeline/retrain`
+- **model-registrar** — one-off flow run that registers the committed joblib as
+  `hotel-cancellation@production` if the registry is empty
+
+When Evidently flags dataset drift, `drift-monitor` triggers `training-pipeline/retrain`
+and sets `retrain_triggered` in `drift_metrics`.
+
+Manual full training (Prefect flow + MLflow tracking):
+
+```bash
+docker compose up -d postgres mlflow prefect-server prefect-worker
+docker compose run --rm -v "$PWD/frontend/data/raw:/data" model-registrar --data /data/hotel_bookings.csv
+docker compose restart api        # pick up the new @production version
 ```
 
 ## Database and drift monitoring
@@ -82,7 +105,8 @@ app.py, DockerFile            app entry point, image  (placeholders, empty)
   `/predict` call to `predictions` through `DATABASE_URL`.
 - `drift-monitor` runs every 30 seconds: it compares the latest 200 predictions with the held-out
   reference bookings, writes the result to `drift_metrics` / `feature_drift` for Grafana, and saves
-  Evidently's HTML report to `./reports/`. Run one check by hand with `docker compose run --rm drift-monitor --once`.
+  Evidently's HTML report to `./reports/`. On drift it triggers Prefect retrain. Run one check by hand
+  with `docker compose run --rm drift-monitor --once`.
 - Credentials: `cp .env.example .env` and change the password (`.env` is git-ignored). Without a `.env`,
   local-only defaults are used. `init.sql` only runs on an empty volume, so after changing it run
   `docker compose down -v`.
@@ -90,18 +114,10 @@ app.py, DockerFile            app entry point, image  (placeholders, empty)
 ## Experiment tracking and model registry (MLflow)
 
 `docker compose up` starts an MLflow server (UI: http://localhost:5050) and a one-off
-`model-registrar` job. If the registry is empty, the job registers `model/cancellation_model.joblib`
+`model-registrar` Prefect flow. If the registry is empty, it registers `model/cancellation_model.joblib`
 as **`hotel-cancellation`** with the alias **`@production`**. The API then loads
 `models:/hotel-cancellation@production` and reports the version in `/health`. Without
 `MLFLOW_TRACKING_URI` (tests, CI) the API falls back to the joblib file.
-
-**Tracked training on the full data** (logs every run to MLflow, then registers the result):
-
-```bash
-docker compose up -d mlflow
-docker compose run --rm -v "$PWD/frontend/data/raw:/data" model-registrar --data /data/hotel_bookings.csv
-docker compose restart api        # pick up the new @production version
-```
 
 Each training run creates a parent run `training-pipeline` with nested runs:
 
