@@ -39,7 +39,7 @@ services:
       model-registrar:
         condition: service_completed_successfully
 
-  frontend:
+    frontend:
     build:
       context: ./frontend
     environment:
@@ -47,7 +47,6 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
 
-volumes:
   # Traffic simulator: sends unseen test-period bookings to the API (add --drift to shift them).
   # Not started by `docker compose up`; run it on demand:
   #   docker compose run --rm simulator --requests 500            # normal traffic
@@ -67,4 +66,6 @@ volumes:
       - ./tests/data:/app/data:ro
     depends_on:
       - api
+
+volumes:
   mlflow_data:
