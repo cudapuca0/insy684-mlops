@@ -76,7 +76,7 @@ services:
       - "127.0.0.1:9090:9090"
     depends_on:
       - api
-      
+
   frontend:
     build:
       context: ./frontend
@@ -102,6 +102,26 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+
+  # Traffic simulator: sends unseen test-period bookings to the API (add --drift to shift them).
+  # Not started by `docker compose up`; run it on demand:
+  #   docker compose run --rm simulator --requests 500            # normal traffic
+  #   docker compose run --rm simulator --requests 500 --drift    # drifted traffic
+  # Uses the committed sample by default. For the full dataset, mount frontend/data/raw instead:
+  #   docker compose run --rm -v "$PWD/frontend/data/raw:/app/data" \
+  #     -e DATA_PATH=/app/data/hotel_bookings.csv simulator --requests 500
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    profiles: ["simulator"]
+    environment:
+      API_URL: http://api:8000
+      DATA_PATH: /app/data/hotel_bookings_sample.csv
+    volumes:
+      - ./tests/data:/app/data:ro
+    depends_on:
+      - api
 
 volumes:
   mlflow_data:
