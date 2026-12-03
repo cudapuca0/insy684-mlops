@@ -6,12 +6,13 @@ model never trained on. Each one is posted to /predict in the format api/main.py
 Examples:
     python simulator/simulate.py --requests 500
     python simulator/simulate.py --requests 500 --drift
-    docker compose run --rm simulator --requests 500 --drift      # once it's in docker-compose
+    docker compose run --rm simulator --requests 500 --drift
 
 Options:
     --drift          shift the inputs (see drift.py) so monitoring should flag data drift
     --error-rate     share of deliberately invalid requests, to exercise the API's error metrics
     --feedback       also send the true outcome to /feedback (if the API offers it)
+    --wait           seconds to wait for the API's /health before sending (default 120)
 """
 
 from __future__ import annotations
@@ -76,6 +77,19 @@ def to_payload(row: pd.Series) -> dict:
     return payload
 
 
+def wait_for_api(api_url: str, timeout: float = 120.0, interval: float = 2.0) -> bool:
+    """Poll /health until the API answers 200 (the model may still be loading), or give up."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if requests.get(f"{api_url}/health", timeout=5).ok:
+                return True
+        except requests.RequestException:
+            pass
+        time.sleep(interval)
+    return False
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--api-url", default=os.environ.get("API_URL", "http://localhost:8000"))
@@ -88,7 +102,12 @@ def main() -> None:
     parser.add_argument("--error-rate", type=float, default=0.02)
     parser.add_argument("--feedback", action="store_true", help="send true outcomes to /feedback")
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--wait", type=float, default=120.0,
+                        help="seconds to wait for the API to become healthy (0 = don't wait)")
     args = parser.parse_args()
+
+    if args.wait > 0 and not wait_for_api(args.api_url, timeout=args.wait):
+        sys.exit(f"API at {args.api_url} did not become healthy within {args.wait:.0f}s")
 
     seed = args.seed if args.seed is not None else int(time.time())
     random.seed(seed)
