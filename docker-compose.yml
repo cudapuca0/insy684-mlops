@@ -103,6 +103,30 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Grafana: dashboard "Hotel Cancellation Model Monitoring" + alert rules, provisioned from
+  # monitoring/grafana (see monitoring/README.md). UI on http://localhost:3001 (3000 is the
+  # frontend); log in as admin with GRAFANA_ADMIN_PASSWORD (default: admin).
+  # Reads Prometheus (http://prometheus:9090) and the Postgres `monitoring` database.
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # used by the Postgres datasource in provisioning/datasources/datasources.yml
+      POSTGRES_USER: ${POSTGRES_USER:-hotel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+      - postgres
+
 volumes:
   mlflow_data:
   postgres_data:
+  grafana_data:
