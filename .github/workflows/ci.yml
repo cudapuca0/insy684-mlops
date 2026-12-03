@@ -30,3 +30,73 @@ jobs:
         env:
           PYTHONPATH: frontend/pipeline
         run: python -m pytest tests -v
+
+  # Build the API image, start it, and send it real HTTP requests.
+  integration-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pytest httpx
+      - name: Build the API image
+        run: docker build -f api/Dockerfile -t hotel-api:ci .
+      - name: Start the API container
+        run: docker run -d --name hotel-api -p 8000:8000 hotel-api:ci
+      - name: Wait until the model is loaded
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fs http://localhost:8000/health | grep -q '"model_loaded":true'; then exit 0; fi
+            sleep 2
+          done
+          echo "API did not become healthy in time"
+          docker logs hotel-api
+          exit 1
+      - name: Integration test
+        env:
+          API_URL: http://localhost:8000
+        run: python -m pytest tests/integration -v
+      - name: Show API logs if something failed
+        if: failure()
+        run: docker logs hotel-api
+      - name: Stop the container
+        if: always()
+        run: docker rm -f hotel-api
+
+  # Publish the Docker images to GitHub Container Registry, only when main changes
+  # and every check above has passed.
+  publish-images:
+    needs: [lint, unit-tests, integration-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lowercase the repository owner (image names must be lowercase)
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: api/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ env.OWNER }}/hotel-api:latest
+            ghcr.io/${{ env.OWNER }}/hotel-api:${{ github.sha }}
+      - name: Build and push the frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ghcr.io/${{ env.OWNER }}/hotel-frontend:latest
+            ghcr.io/${{ env.OWNER }}/hotel-frontend:${{ github.sha }}
