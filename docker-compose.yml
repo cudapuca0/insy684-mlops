@@ -42,7 +42,7 @@ services:
 
   # Prefect server (UI on http://localhost:4200). Flow runs and the retrain deployment show up here.
   prefect-server:
-    image: prefecthq/prefect:3.1.15-python3.11
+    image: prefecthq/prefect:3.9.6-python3.11
     command: ["prefect", "server", "start", "--host", "0.0.0.0"]
     ports:
       - "127.0.0.1:4200:4200"
