@@ -280,10 +280,47 @@ docker compose run --rm simulator --requests 500 --drift
 
 ## Team
 
-Aleksander - Docker connection
-Alessandro - API 
-Justin - Project management
-Eglantine - Dashboard (UI)
-Alek - CI/CD
-Daniel - GitHub setup
+Summary of each member's contributions, based on the repository's commit and pull-request history.
+
+| Member | GitHub | Main areas |
+|---|---|---|
+| Daniel | `cudapuca0` | Repo setup, MLflow tracking and registry, Postgres + drift monitor in compose |
+| Justin | `JayDbb` | Project management, folder structure, Prefect orchestration, README setup docs |
+| Eglantine | `eglantinedupuy-hub` | Model and dashboard, monitoring config, simulator, ML tests, architecture docs |
+| Alessandro | `AlessandroBoccanfuso` | FastAPI model API, prediction logging, Evidently drift monitor, CD to GHCR |
+| Aleksander | Aleksander | Docker Compose stack, frontend booking form, demo screenshots, stack fixes |
+| Alek | `AlekBlain-Rogers` | CI workflow, traffic simulator service |
+
+**Daniel**
+- Created the repository and a reference starter branch (`starter-full`) with Codespaces config.
+- Built MLflow experiment tracking and the model registry: `training/train_mlflow.py`, the `mlflow-server` image, and the API loading `hotel-cancellation@production` from the registry, with MLflow tests.
+- Added PostgreSQL and the Evidently drift monitor to `docker-compose.yml`, plus `.env.example` for credentials.
+
+**Justin**
+- Project management: reviewed and merged most pull requests.
+- Set up the initial folder structure and added the missing `hotel_model.py` needed to load the model.
+- Added Prefect orchestration: the training flow (`training/flow.py`), the `training-pipeline/retrain` deployment, drift-triggered retraining, and its tests.
+- Wrote the README's local setup, tools and CI/CD sections.
+
+**Eglantine**
+- Built the cancellation model pipeline (`frontend/pipeline/`: feature engineering, training, ensemble) and uploaded the trained `cancellation_model.joblib`.
+- Built the Next.js results dashboard (Bookings, Who cancels?, Model pages) deployed on Vercel.
+- Wrote the Prometheus scrape config and the Grafana dashboard and alerts as code, and added Grafana to docker-compose.
+- Wrote the traffic simulator with drift injection, the Postgres `init.sql` schema, and the ML unit tests (data validation, preprocessing, model vs. baseline).
+- Wrote the original README and the architecture diagram (`docs/architecture.md`).
+
+**Alessandro**
+- Built the FastAPI model API with input validation and tests, then added logging of every prediction to PostgreSQL.
+- Built the Evidently drift monitor writing to `drift_metrics` and `feature_drift`.
+- Added the API container integration test and the CD step that publishes images to GHCR; fixed API tests in CI.
+- Added the Prometheus service to docker-compose.
+
+**Aleksander**
+- Wired the API and frontend together with Docker Compose and the Dockerfiles.
+- Added the frontend booking form (`/predict`) that calls the model API.
+- Captured the demo screenshots and captions, and fixed stack issues (MLflow allowed hosts, Prefect version pin).
+
+**Alek**
+- Created the CI workflow (Ruff lint + unit tests on every PR).
+- Added the traffic simulator service to docker-compose, made it wait for the API to be healthy, and tested that step.
 
