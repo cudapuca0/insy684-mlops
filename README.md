@@ -51,7 +51,57 @@ flowchart LR
     GRAF --> PG
 ```
 
-Full diagram, the role of each tool and the request path: [docs/architecture.md](docs/architecture.md).
+Full diagram and request path: [docs/architecture.md](docs/architecture.md).
+
+## Local setup and teardown
+
+```bash
+cp .env.example .env          # optional; change passwords for anything beyond local use
+docker compose up --build     # starts the full stack
+docker compose down           # stop containers
+docker compose down -v        # stop and wipe volumes (Postgres / MLflow data)
+```
+
+| Service | URL |
+|---|---|
+| Frontend (booking form) | http://localhost:3000/predict |
+| Model API | http://localhost:8000/docs · `/health` · `/metrics` |
+| MLflow | http://localhost:5050 |
+| Prefect | http://localhost:4200 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3001 (admin / `GRAFANA_ADMIN_PASSWORD`, default `admin`) |
+
+Traffic simulator (not started by `up`; run on demand):
+
+```bash
+docker compose run --rm simulator --requests 500            # normal
+docker compose run --rm simulator --requests 500 --drift    # inject drift
+```
+
+## Tools used
+
+| Tool | Role |
+|---|---|
+| **docker-compose** | One command starts and stops the full stack |
+| **Prefect** | Orchestrates training as a flow; drift can trigger `training-pipeline/retrain` |
+| **MLflow** | Experiment tracking and Model Registry (`hotel-cancellation@production`) |
+| **FastAPI** | Model API: validate booking, predict, log to Postgres, expose `/metrics` |
+| **Frontend (Next.js)** | Booking form container that calls the API |
+| **Traffic simulator** | Sends unseen test-period bookings; `--drift` shifts inputs |
+| **PostgreSQL** | `mlflow` DB + `monitoring` DB (predictions and Evidently metrics) |
+| **Evidently** | Data drift / quality checks on logged predictions |
+| **Prometheus** | Scrapes the API `/metrics` (requests, latency, errors, outcomes) |
+| **Grafana** | Dashboards and alerts over Prometheus and Postgres (config as code) |
+| **GitHub Actions** | CI: lint + tests on every PR. CD: build/push images to GHCR on merge to `main` |
+
+## CI/CD
+
+Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+- **CI (every PR / push):** Ruff lint, unit tests, and an integration test against a built API container.
+- **CD (push to `main`, after CI passes):** Builds and publishes `hotel-api` and `hotel-frontend` to GitHub Container Registry (`ghcr.io`).
+
+Secrets stay out of the repo: use `.env` locally (git-ignored) and GitHub Actions secrets in CI.
 
 ## Repository layout
 
