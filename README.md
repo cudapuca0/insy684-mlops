@@ -173,6 +173,61 @@ Each push to the deployed branch redeploys.
 python frontend/pipeline/train.py --data frontend/data/raw/hotel_bookings.csv --out model/cancellation_model.joblib
 ```
 
+## Demo: the stack under normal traffic and under drift
+
+All screenshots below were taken from one `docker compose up --build` run. Files live in `docs/screenshots/`.
+
+### 1. The stack is up
+
+**Booking form (`localhost:3000/predict`).** A booking is submitted from the frontend, which calls the model API and shows a readable cancellation prediction.
+
+![Frontend form with a prediction](docs/screenshots/01-frontend-prediction.jpg)
+
+**API health (`localhost:8000/health`).** The API reports `model_loaded: true` and the registry version it loaded.
+
+![API health check](docs/screenshots/02-api-health.jpg)
+
+**MLflow (`localhost:5050`).** The bootstrap run is tracked in the `hotel-cancellation` experiment, and the model is registered as `hotel-cancellation` with the `@production` alias.
+
+![MLflow experiment runs](docs/screenshots/03-mlflow-runs.jpg)
+![MLflow model registry showing hotel-cancellation@production](docs/screenshots/04-mlflow-registry.jpg)
+
+**Prefect (`localhost:4200`).** The bootstrap `training-pipeline` flow run that registered the model shows as Completed.
+
+![Prefect flow runs](docs/screenshots/05-prefect-bootstrap-run.jpg)
+
+**Prometheus (`localhost:9090`).** The `api:8000` target is up, and `api_requests_total` is being scraped.
+
+![Prometheus targets and api_requests_total](docs/screenshots/06-prometheus.jpg)
+
+### 2. Normal traffic
+
+```
+docker compose run --rm simulator --requests 500
+```
+
+**Grafana before drift (`localhost:3001`, "Hotel Cancellation Model Monitoring").** Request rate and latency are steady, the dataset-drift panel reads "No drift" and the share of drifted columns is 5.26%. Accuracy shows "No data" because the simulator sends no ground-truth labels.
+
+![Grafana dashboard under normal traffic](docs/screenshots/07-grafana-before-drift.jpg)
+
+### 3. After injecting drift
+
+```
+docker compose run --rm simulator --requests 500 --drift
+```
+
+**Grafana after drift.** The Evidently monitor checks every 30 seconds. Dataset drift flipped from "No drift" to DRIFT, the share of drifted columns rose from 5.26% to 26.3%, and "Retrains triggered" went from 1 to 3.
+
+![Grafana dashboard after drift is injected](docs/screenshots/08-grafana-after-drift.jpg)
+
+**Prefect after drift.** The drift check triggered the `training-pipeline/retrain` deployment automatically.
+
+![Prefect retrain run triggered by drift](docs/screenshots/09-prefect-retrain-triggered.jpg)
+
+**Evidently report.** The monitor writes its HTML report to `reports/drift_report.html`. Run a check by hand with `docker compose run --rm drift-monitor --once`.
+
+![Evidently drift report](docs/screenshots/10-evidently-report.jpg)
+
 ## Team
 
 Aleksander - Docker connection
